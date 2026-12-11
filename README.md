@@ -45,7 +45,7 @@ On y trouve aussi la playlist active (et l'accès à « Mes playlists »), les i
 
 L'APK est compilé automatiquement par GitHub Actions à chaque envoi de code et publié ici (lien direct, toujours à jour) :
 
-**https://github.com/russomichael44/Application-tv/releases/latest/download/TVPro.apk**
+**https://github.com/russomichael44/TVPro/releases/latest/download/TVPro.apk**
 
 Sur Fire TV / Android TV : installer l'application *Downloader* et saisir ce lien.
 
@@ -57,7 +57,7 @@ Compatible Android 5.0 et plus.
 
 Installateur Windows 10 / 11 (64 bits), compilé automatiquement et publié avec l'APK (lien direct, toujours à jour) :
 
-**https://github.com/russomichael44/Application-tv/releases/latest/download/TVPro-Windows.exe**
+**https://github.com/russomichael44/TVPro/releases/latest/download/TVPro-Windows.exe**
 
 - Double-cliquez sur `TVPro-Windows.exe` : l'installation se fait dans votre dossier utilisateur (pas besoin d'être administrateur) et ajoute TVPro au menu Démarrer et sur le Bureau. Une nouvelle version s'installe par-dessus l'ancienne.
 - L'installateur n'est pas signé : Windows peut afficher « Windows a protégé votre ordinateur ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.

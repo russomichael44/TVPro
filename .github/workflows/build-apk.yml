@@ -39,16 +39,12 @@ jobs:
       - name: Renommer l'APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk TVPro.apk
-          # Ancien nom conservé pour que les anciens liens fonctionnent toujours.
-          cp TVPro.apk ApplicationTV.apk
 
       - name: Publier l'APK (artefact)
         uses: actions/upload-artifact@v5
         with:
           name: TVPro-apk
-          path: |
-            TVPro.apk
-            ApplicationTV.apk
+          path: TVPro.apk
 
   # ------------------------------------------------------------------ Windows
   windows:
@@ -167,7 +163,7 @@ jobs:
             gh release download derniere-version -p TVPro-Windows.exe || true
             windows="installateur Windows de la version précédente"
           fi
-          files="TVPro.apk ApplicationTV.apk"
+          files="TVPro.apk"
           [ -f TVPro-Windows.exe ] && files="$files TVPro-Windows.exe"
           gh release delete derniere-version --cleanup-tag --yes || true
           gh release create derniere-version $files \
