@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -264,6 +265,10 @@ fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
+    if (rememberTvTextEntry()) {
+        TvSearchField(value, onValueChange, placeholder, modifier)
+        return
+    }
     val focusManager = LocalFocusManager.current
     OutlinedTextField(
         value = value,
@@ -284,6 +289,52 @@ fun SearchField(
         shape = RoundedCornerShape(28.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+    )
+}
+
+/** Recherche sur TV : OK ouvre la fenêtre de saisie (clavier de la télécommande). */
+@Composable
+private fun TvSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier) {
+    var editing by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FocusCard(
+            onClick = { editing = true },
+            modifier = Modifier.weight(1f).height(56.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            focusScale = 1.02f,
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Search, contentDescription = null)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    value.ifEmpty { placeholder },
+                    color = if (value.isEmpty()) Color.White.copy(alpha = 0.6f) else Color.White,
+                    fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (value.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick = { onValueChange("") }) {
+                Icon(Icons.Filled.Clear, contentDescription = "Effacer")
+            }
+        }
+    }
+    TvTextDialog(
+        request = if (editing) EntryRequest("recherche", placeholder, value, EntryKind.SEARCH, EntryAction.SEARCH) else null,
+        onResult = { _, text, _ ->
+            onValueChange(text.trim())
+            editing = false
+        },
     )
 }
 

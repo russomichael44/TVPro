@@ -1,5 +1,9 @@
 package com.applicationtv.iptv.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -283,6 +287,43 @@ fun PlaylistEditScreen(
     // Décodeur / TV : QR code affiché d'office pour saisir les identifiants depuis le téléphone.
     var showPhoneEntry by rememberSaveable { mutableStateOf(prefersPhoneEntry(context)) }
     var phoneNotice by remember { mutableStateOf<String?>(null) }
+    // TV / décodeur : saisie dans une fenêtre compatible avec le clavier de la télécommande.
+    val tvEntry = rememberTvTextEntry()
+    var editing by remember { mutableStateOf<FormField?>(null) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    val initial = remember { listOf(name, server, username, password, m3uUrl) }
+    val changed = listOf(name, server, username, password, m3uUrl) != initial
+
+    fun fieldValue(field: FormField): String = when (field) {
+        FormField.NAME -> name
+        FormField.SERVER -> server
+        FormField.USERNAME -> username
+        FormField.PASSWORD -> password
+        FormField.M3U -> m3uUrl
+    }
+
+    fun setField(field: FormField, value: String) {
+        when (field) {
+            FormField.NAME -> name = value
+            FormField.SERVER -> server = value.trim()
+            FormField.USERNAME -> username = value
+            FormField.PASSWORD -> password = value
+            FormField.M3U -> m3uUrl = value.trim()
+        }
+    }
+
+    /** Champ ouvert par le bouton « Suivant » du clavier (null : dernier champ). */
+    fun nextField(field: FormField): FormField? = when (field) {
+        FormField.NAME -> if (mode == LoginMode.M3U) FormField.M3U else FormField.SERVER
+        FormField.SERVER -> FormField.USERNAME
+        FormField.USERNAME -> FormField.PASSWORD
+        FormField.PASSWORD, FormField.M3U -> null
+    }
+
+    /** Retour : on demande confirmation avant d'abandonner une saisie commencée. */
+    fun leave() {
+        if (changed) confirmLeave = true else onBack?.invoke()
+    }
 
     fun buildPlaylist(): Playlist? {
         val id = existing?.id ?: newId
@@ -376,6 +417,7 @@ fun PlaylistEditScreen(
             LoginMode.M3U -> m3uUrl = received.m3uUrl
         }
         phoneNotice = "Identifiants reçus du téléphone"
+        editing = null
         error = null
         canSaveAnyway = false
         val playlist = buildPlaylist() ?: return RemoteReply(false, error ?: "Identifiants incomplets.")
@@ -407,7 +449,7 @@ fun PlaylistEditScreen(
         if (onBack != null) {
             ScreenHeader(
                 title = if (existing != null) "Modifier la playlist" else "Nouvelle playlist",
-                onBack = onBack,
+                onBack = { leave() },
             )
         }
         BoxWithConstraints(
@@ -458,16 +500,25 @@ fun PlaylistEditScreen(
                         )
                     }
 
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Nom de la playlist (facultatif)") },
-                        placeholder = { Text("Ex. : Salon, Abonnement 2, Sport…") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                    )
+                    if (tvEntry) {
+                        TvEntryRow(
+                            label = "Nom de la playlist (facultatif)",
+                            value = name,
+                            placeholder = "Ex. : Salon, Abonnement 2, Sport…",
+                            onClick = { editing = FormField.NAME },
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Nom de la playlist (facultatif)") },
+                            placeholder = { Text("Ex. : Salon, Abonnement 2, Sport…") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                        )
+                    }
 
                     // Choix du type de connexion
                     Row(
@@ -495,7 +546,31 @@ fun PlaylistEditScreen(
                     }
 
                     when (mode) {
-                        LoginMode.XTREAM -> {
+                        LoginMode.XTREAM -> if (tvEntry) {
+                            TvEntryRow(label = "URL du serveur", value = server, onClick = { editing = FormField.SERVER })
+                            TvEntryRow(label = "Nom d'utilisateur", value = username, onClick = { editing = FormField.USERNAME })
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TvEntryRow(
+                                    label = "Mot de passe",
+                                    value = password,
+                                    masked = !showPassword,
+                                    onClick = { editing = FormField.PASSWORD },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                IconButton(onClick = { showPassword = !showPassword }) {
+                                    Icon(
+                                        if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = if (showPassword) "Masquer" else "Afficher",
+                                    )
+                                }
+                            }
+                            if (StreamUrls.base(server) != StreamUrls.base(AppSettings.DEFAULT_SERVER)) {
+                                TextButton(onClick = { server = AppSettings.DEFAULT_SERVER }) {
+                                    Text("Remettre l'URL par défaut")
+                                }
+                            }
+                        } else {
                             OutlinedTextField(
                                 value = server,
                                 onValueChange = { server = it },
@@ -539,16 +614,25 @@ fun PlaylistEditScreen(
                             }
                         }
                         LoginMode.M3U -> {
-                            OutlinedTextField(
-                                value = m3uUrl,
-                                onValueChange = { m3uUrl = it },
-                                label = { Text("Lien M3U") },
-                                placeholder = { Text("http://…/get.php?username=…&password=…&type=m3u_plus") },
-                                maxLines = 4,
-                                modifier = Modifier.fillMaxWidth(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = { submit() }),
-                            )
+                            if (tvEntry) {
+                                TvEntryRow(
+                                    label = "Lien M3U",
+                                    value = m3uUrl,
+                                    placeholder = "http://…/get.php?username=…&password=…&type=m3u_plus",
+                                    onClick = { editing = FormField.M3U },
+                                )
+                            } else {
+                                OutlinedTextField(
+                                    value = m3uUrl,
+                                    onValueChange = { m3uUrl = it },
+                                    label = { Text("Lien M3U") },
+                                    placeholder = { Text("http://…/get.php?username=…&password=…&type=m3u_plus") },
+                                    maxLines = 4,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                                )
+                            }
                             Text(
                                 "Les chaînes, films et séries de la liste sont rangés automatiquement par dossier.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -623,6 +707,67 @@ fun PlaylistEditScreen(
             }
         }
     }
+
+    // Fenêtre de saisie (TV) : « Suivant » ouvre le champ suivant, le dernier enregistre.
+    TvTextDialog(
+        request = editing?.let { field ->
+            val next = nextField(field)
+            EntryRequest(
+                key = field.name,
+                title = field.title,
+                value = fieldValue(field),
+                kind = field.kind,
+                action = if (next != null) EntryAction.NEXT else EntryAction.DONE,
+                hint = field.hint,
+                actionLabel = if (next != null) "Suivant" else "Enregistrer et ouvrir",
+            )
+        },
+        onResult = { request, text, exit ->
+            val field = FormField.valueOf(request.key)
+            setField(field, text)
+            val next = nextField(field)
+            editing = if (exit == EntryExit.ACTION) next else null
+            if (exit == EntryExit.ACTION && next == null) submit()
+        },
+    )
+
+    // Retour : une saisie commencée n'est pas perdue sans confirmation.
+    BackHandler(enabled = changed && editing == null) { confirmLeave = true }
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text("Quitter sans enregistrer ?") },
+            text = { Text("Les informations saisies pour cette playlist seront perdues.") },
+            confirmButton = {
+                TextButton(onClick = { confirmLeave = false }) { Text("Continuer la saisie") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmLeave = false
+                    val back = onBack
+                    if (back != null) back() else context.findActivity()?.finish()
+                }) { Text("Quitter") }
+            },
+        )
+    }
+}
+
+/** Champs du formulaire de playlist (saisie dans une fenêtre sur TV). */
+private enum class FormField(val title: String, val kind: EntryKind, val hint: String? = null) {
+    NAME("Nom de la playlist (facultatif)", EntryKind.NAME, "Ex. : Salon, Sport…"),
+    SERVER("URL du serveur", EntryKind.URL, "http://serveur:8080/"),
+    USERNAME("Nom d'utilisateur", EntryKind.USERNAME),
+    PASSWORD("Mot de passe", EntryKind.PASSWORD),
+    M3U("Lien M3U", EntryKind.URL, "http://…/get.php?username=…&password=…&type=m3u_plus"),
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
 
 @Composable
